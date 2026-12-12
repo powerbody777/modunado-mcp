@@ -1,0 +1,17 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.powerbody777/modunado",
+  "title": "MODUNADO",
+  "description": "Read-only Korean shared demand discovery and community solutions.",
+  "repository": {
+    "url": "https://github.com/powerbody777/modunado-mcp",
+    "source": "github"
+  },
+  "version": "0.5.0-beta",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://modunado.pages.dev/mcp"
+    }
+  ]
+}
