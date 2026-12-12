@@ -45,11 +45,11 @@ async def main():
     assert trust.get("turnstile") == "enabled", "Turnstile must be enabled for post-activation verification"
     oi = health.get("open_inbox_protection")
     assert oi == {"policy":"unverified_private_inbox","global_daily":30,"network_daily":2,"api_daily":150,"capacity":200,"public_vote":False}, "OPEN INBOX policy mismatch"
-    assert health.get("open_inbox_ready") is True and health.get("open_inbox_enabled") is False, "Stop: inbox must be installed and disabled for post-install check"
+    assert health.get("open_inbox_ready") is True and health.get("open_inbox_enabled") is True, "Inbox must be installed and enabled for activation check"
     assert health.get("passport_enabled") is False, "Stop: Passport must remain disabled"
     passport = health.get("passport_protection")
     assert isinstance(passport, dict) and passport, "Passport policy missing"
-    print("OPEN INBOX tables ready; submissions disabled: PASS", flush=True)
+    print("OPEN INBOX tables ready; limited submissions enabled: PASS", flush=True)
     print("Passport writes disabled: PASS", flush=True)
     print("TRUST SHIELD configuration: PASS (no write or load test)", flush=True)
     print("Turnstile configuration:", trust["turnstile"], "(not live challenge verification)", flush=True)
