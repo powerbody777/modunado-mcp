@@ -1,4 +1,4 @@
-name: MODUNADO v0.7.2 public mobile browser UX check
+name: MODUNADO v0.7.3 public mobile browser UX check
 on:
   push:
     branches: [verify/v071-mobile-ux]
@@ -61,12 +61,15 @@ jobs:
               home=js("""let c=document.querySelector('.feedcard'),f=document.querySelector('#feed');return {cards:document.querySelectorAll('.feedcard').length,feedTop:Math.round(f?.getBoundingClientRect().top+scrollY),firstCardTop:Math.round(c?.getBoundingClientRect().top+scrollY),firstJoinTop:Math.round(c?.querySelector('.join-primary')?.getBoundingClientRect().top+scrollY),firstTitle:c?.querySelector('h3')?.innerText,titleCSS:c?{wrap:getComputedStyle(c.querySelector('h3')).whiteSpace,overflow:getComputedStyle(c.querySelector('h3')).overflow}:null,navText:document.querySelector('.bottom')?.innerText,stats:document.querySelector('.stats')?.innerText,sortOptions:[...document.querySelectorAll('.searchbar select option')].map(x=>x.innerText),finderVisible:!document.querySelector('#local-finder')?.hidden}""")
               emit('home',home)
               assert home['cards']>0 and home['finderVisible'] and home['firstJoinTop']<=650
-              assert js("return document.querySelector('.footer').textContent.includes('0.7.2-beta')")
+              assert js("return document.querySelector('.footer').textContent.includes('0.7.3-beta')")
               detail=js("return document.querySelector('.feedcard h3 a').getAttribute('href')")
               first=js("return document.querySelector('.feedcard [data-confirmed]').dataset.confirmed")
               click('.feedcard a.join-primary')
               emit('join_screen',{'url':location(),'layout':layout(),'text':js("return document.querySelector('main').innerText.slice(0,600)"),'button':js("return document.querySelector('form[action=\"/verify\"] button')?.innerText"),'hasChallenge':js("return !!document.querySelector('.cf-turnstile')")})
               assert location().startswith('/verify?')
+              # Observe only the ordinary widget, never click/solve it or read its token.
+              time.sleep(3)
+              emit('widget_state',js("""return {framePresent:!!document.querySelector('.cf-turnstile iframe'),widgetVisible:!!document.querySelector('.cf-turnstile')?.getClientRects().length,responseFieldPresent:!!document.querySelector('[name="cf-turnstile-response"]'),submitLabel:document.querySelector('form[action="/verify"] button')?.innerText}"""))
               click('main a[href="'+detail+'"]')
               emit('cancel_detail',{'url':location(),'layout':layout(),'count':js("return document.querySelector('[data-confirmed]')?.dataset.confirmed"),'expected':first,'goal':js("return document.querySelector('.goalbox')?.innerText"),'brief':js("return document.querySelector('.demand-brief')?.innerText"),'join':js("return document.querySelector('.join-primary')?.innerText")})
               click('.report summary')
@@ -101,9 +104,13 @@ jobs:
               nav('/')
               emit('save_reload',js("return {label:document.querySelector('.feedcard [data-toggle-save]')?.innerText,count:document.querySelector('[data-saved-count]')?.innerText}"))
               click('.feedcard [data-toggle-save]')
+              nav('/rules')
+              emit('rules',js("return {title:document.querySelector('main h1')?.innerText,session24h:document.body.innerText.includes('24시간 동안'),browserLimit:document.body.innerText.includes('하루 최대 3회'),separateAttemptLimit:document.body.innerText.includes('별도의 시도 한도')}"))
               nav('/agents')
               emit('agent_page',{'layout':layout(),'heading':js("return document.querySelector('main h1')?.innerText")})
               assert js("return document.querySelector('main h1').innerText==='AI 에이전트 이용 안내'")
+              nav('/')
+              emit('final_public_counts',js("return document.querySelector('.stats')?.innerText"))
               emit('complete','No production form POST, no verification submission, no public or private contribution.')
           finally:
               if sid:
