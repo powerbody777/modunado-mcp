@@ -1,0 +1,24 @@
+name: MODUNADO public deployment readiness check
+on:
+  push:
+    branches: [verify/v071-mobile-ux]
+    paths: ['.github/workflows/v075-readiness.yml']
+permissions: {}
+jobs:
+  read:
+    if: github.repository == 'powerbody777/modunado-mcp' && github.event.repository.private == false && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Public health only
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request
+          def read(path):
+              req=urllib.request.Request('https://modunado.pages.dev/'+path,headers={'User-Agent':'MODUNADO-public-verifier/0.7.5','Cache-Control':'no-cache'})
+              return json.load(urllib.request.urlopen(req,timeout=15))
+          h=read('health')
+          c=read('api/wishes.json')
+          print('READINESS',json.dumps({k:h.get(k) for k in ['version','open_inbox_enabled','participation_open','guardian_mode','passport_enabled','db_ready']}),flush=True)
+          print('PUBLIC COUNTS',len(c['wishes']),sum(w['votes'] for w in c['wishes']),sum(w['ideas'] for w in c['wishes']),flush=True)
+          PY
