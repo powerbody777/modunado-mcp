@@ -1,5 +1,5 @@
 """Bounded, public read-only MCP wire check. Run manually; no retry or credentials."""
-import json, urllib.request
+import json, urllib.request, urllib.error
 URL = "https://modunado.pages.dev/mcp"
 MODERN = "2026-07-28"
 LEGACY = "2025-11-25"
@@ -17,7 +17,36 @@ def call(method, params, version, ident, modern=False):
     payload = {"jsonrpc":"2.0", "method":method, "params":params}
     if ident is not None: payload["id"] = ident
     req = urllib.request.Request(URL, json.dumps(payload).encode(), headers, method="POST")
-    with urllib.request.urlopen(req, timeout=12) as r:
+    try:
+        response = urllib.request.urlopen(req, timeout=12)
+    except urllib.error.HTTPError as exc:
+        with exc:
+            raw = exc.read(4096)
+            kind = "unknown"
+            try:
+                error = json.loads(raw).get("error", {})
+                if error.get("message") == "Origin not allowed":
+                    kind = "application-origin-rejected"
+                elif error.get("message") == "Header mismatch":
+                    kind = "application-header-mismatch"
+                else:
+                    kind = "json-error"
+            except (ValueError, AttributeError, TypeError):
+                if b"error 1010" in raw.lower() or b"error code: 1010" in raw.lower():
+                    kind = "possible-cloudflare-1010"
+                elif b"error 1020" in raw.lower() or b"error code: 1020" in raw.lower():
+                    kind = "possible-cloudflare-1020"
+                elif b"cloudflare" in raw.lower():
+                    kind = "possible-cloudflare-html"
+            print("HTTP diagnostic:", json.dumps({
+                "method":method, "protocol":version, "status":exc.code,
+                "content_type":exc.headers.get("Content-Type"),
+                "cf_ray":exc.headers.get("CF-Ray"),
+                "cf_mitigated":exc.headers.get("cf-mitigated"),
+                "classification":kind
+            }), flush=True)
+        raise SystemExit(1) from None
+    with response as r:
         if ident is None:
             assert r.status == 202, r.status
             return
