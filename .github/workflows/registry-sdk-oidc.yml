@@ -54,8 +54,22 @@ jobs:
           cosign verify-blob --bundle "$RUNNER_TEMP/$archive.sigstore.json" --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$MCP_PUBLISHER_VERSION" --certificate-oidc-issuer "https://token.actions.githubusercontent.com" "$RUNNER_TEMP/$archive"
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" mcp-publisher
           "$RUNNER_TEMP/mcp-publisher" --version
-      - name: Validate registry metadata (no publish)
-        run: '"$RUNNER_TEMP/mcp-publisher" validate server.json'
+      - name: Validate draft v0.5.1 registry metadata (no publish)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          d=json.loads(Path("server.json").read_text())
+          assert d["name"]=="io.github.powerbody777/modunado"
+          assert d["repository"]["url"]=="https://github.com/powerbody777/modunado-mcp"
+          assert d["remotes"]==[{"type":"streamable-http","url":"https://modunado.pages.dev/mcp"}]
+          assert not d.get("packages")
+          d["version"]="0.5.1-beta"
+          (Path(os.environ["RUNNER_TEMP"])/"server-candidate.json").write_text(json.dumps(d))
+          PY
+          "$RUNNER_TEMP/mcp-publisher" validate "$RUNNER_TEMP/server-candidate.json"
       - name: Check exact server name and version for duplicates
         shell: bash
         run: |
