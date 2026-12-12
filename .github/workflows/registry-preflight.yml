@@ -25,7 +25,7 @@ jobs:
           from pathlib import Path
           d = json.loads(Path("server.json").read_text())
           assert d["name"] == "io.github.powerbody777/modunado"
-          assert d["version"] == "0.5.0-beta"
+          assert d["version"] == "0.5.2-beta"
           assert d["repository"]["url"] == "https://github.com/powerbody777/modunado-mcp"
           assert d["remotes"] == [{"type":"streamable-http","url":"https://modunado.pages.dev/mcp"}]
           assert not d.get("packages"), "Unexpected package publication metadata"
