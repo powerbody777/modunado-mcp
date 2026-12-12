@@ -1,0 +1,134 @@
+name: Publish MODUNADO v0.5.2 (manual safety gate)
+on:
+  workflow_dispatch:
+    inputs:
+      safety_confirmed:
+        description: "Cloudflare Workers Free, available quota, Fail closed, and protection limits confirmed"
+        required: true
+        default: false
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: modunado-official-publication
+  cancel-in-progress: false
+jobs:
+  sdk:
+    if: github.repository == 'powerbody777/modunado-mcp' && github.ref == 'refs/heads/main' && github.actor == 'powerbody777' && github.triggering_actor == 'powerbody777' && inputs.safety_confirmed == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify official SDK wheel and install in isolated environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/mcp-sdk"
+          py="$RUNNER_TEMP/mcp-sdk/bin/python"
+          "$py" -m pip --isolated --disable-pip-version-check --no-cache-dir download --index-url https://pypi.org/simple --only-binary=:all: --no-deps --retries 0 --timeout 20 --dest "$RUNNER_TEMP" 'mcp==2.3.0'
+          echo "dd0c44c089d16453e8ae31a3877a0054d7a2314caaa81f5e0541b9b1734b2377  $RUNNER_TEMP/mcp-2.3.0-py3-none-any.whl" | sha256sum -c -
+          "$py" -m pip --isolated --disable-pip-version-check --no-cache-dir install --index-url https://pypi.org/simple --only-binary=:all: --retries 0 --timeout 20 "$RUNNER_TEMP/mcp-2.3.0-py3-none-any.whl"
+          "$py" -m pip check
+      - name: Official SDK test (both revisions, three read tools)
+        run: '"$RUNNER_TEMP/mcp-sdk/bin/python" sdk_smoke_test.py'
+  publish:
+    needs: sdk
+    if: github.repository == 'powerbody777/modunado-mcp' && github.ref == 'refs/heads/main' && github.actor == 'powerbody777' && github.triggering_actor == 'powerbody777' && inputs.safety_confirmed == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.26
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install signature verifier
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6
+      - name: Authenticate official release archive before extraction
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          base="https://github.com/modelcontextprotocol/registry/releases/download/$MCP_PUBLISHER_VERSION"
+          curl --proto '=https' --proto-redir '=https' -fsSL --max-time 90 "$base/$archive" -o "$RUNNER_TEMP/$archive"
+          curl --proto '=https' --proto-redir '=https' -fsSL --max-time 60 "$base/$archive.sigstore.json" -o "$RUNNER_TEMP/$archive.sigstore.json"
+          cosign verify-blob --bundle "$RUNNER_TEMP/$archive.sigstore.json" --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$MCP_PUBLISHER_VERSION" --certificate-oidc-issuer "https://token.actions.githubusercontent.com" "$RUNNER_TEMP/$archive"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" mcp-publisher
+          "$RUNNER_TEMP/mcp-publisher" --version
+      - name: Validate exact v0.5.2 publication metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          d=json.loads(Path("server.json").read_text())
+          assert d["name"]=="io.github.powerbody777/modunado"
+          assert d["repository"]["url"]=="https://github.com/powerbody777/modunado-mcp"
+          assert d["remotes"]==[{"type":"streamable-http","url":"https://modunado.pages.dev/mcp"}]
+          assert not d.get("packages")
+          assert d["version"]=="0.5.2-beta"
+          (Path(os.environ["RUNNER_TEMP"])/"server-candidate.json").write_text(json.dumps(d))
+          PY
+          "$RUNNER_TEMP/mcp-publisher" validate "$RUNNER_TEMP/server-candidate.json"
+      - name: Check exact server name and version for duplicates
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --proto-redir '=https' -fsSL --max-time 25 'https://registry.modelcontextprotocol.io/v0.1/servers?search=modunado&limit=100' -o "$RUNNER_TEMP/registry.json"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          d=json.loads((Path(os.environ["RUNNER_TEMP"])/"registry.json").read_text())
+          assert isinstance(d["servers"], list)
+          assert not d.get("metadata",{}).get("nextCursor"), "Search paginated: manual duplicate review required"
+          hits=[x["server"] for x in d["servers"] if x["server"]["name"]=="io.github.powerbody777/modunado"]
+          assert not hits, "Existing server identity: manual review required"
+          print("No exact duplicate server name in complete search response")
+          PY
+      - name: Authenticate and publish once using OIDC
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(python3 -c 'import json; print(json.load(open("server.json"))["name"])')" = "io.github.powerbody777/modunado"
+          export HOME="$RUNNER_TEMP/registry-auth-home"
+          mkdir -p "$HOME"
+          authdir="$(mktemp -d "$RUNNER_TEMP/registry-auth.XXXXXX")"
+          trap 'rm -rf -- "$authdir" "$HOME"' EXIT
+          cd "$authdir"
+          if "$RUNNER_TEMP/mcp-publisher" login github-oidc > "$authdir/login.log" 2>&1; then
+            echo 'Official registry OIDC authentication: PASS'
+          else
+            echo 'Official registry OIDC authentication: FAILED (credential-bearing output not displayed)' >&2
+            exit 1
+          fi
+          if "$RUNNER_TEMP/mcp-publisher" publish "$RUNNER_TEMP/server-candidate.json" > "$authdir/publish.log" 2>&1; then
+            echo 'Registry publisher accepted submission; public verification follows.'
+          else
+            echo 'Publisher failed; inspect public registry before any further attempt. No automatic retry.' >&2
+            exit 1
+          fi
+      - name: Verify exact public registry entry
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --proto-redir '=https' -fsSL --max-time 25 'https://registry.modelcontextprotocol.io/v0.1/servers?search=modunado&limit=100' -o "$RUNNER_TEMP/published.json"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          d=json.loads((Path(os.environ["RUNNER_TEMP"])/"published.json").read_text())
+          assert not d.get("metadata",{}).get("nextCursor"), "Search paginated; manual verification needed"
+          hits=[x["server"] for x in d["servers"] if x["server"]["name"]=="io.github.powerbody777/modunado" and x["server"]["version"]=="0.5.2-beta"]
+          assert len(hits)==1, "Publication not yet independently confirmed; do not republish"
+          assert hits[0]["remotes"]==[{"type":"streamable-http","url":"https://modunado.pages.dev/mcp"}], "Public endpoint mismatch"
+          print("Official Registry public entry verified: io.github.powerbody777/modunado 0.5.2-beta")
+          PY
+      - name: Summary
+        run: |
+          printf '%s\n' '### Official MCP Registry publication verified' 'SDK, signed publisher, schema, duplicate search, OIDC and public lookup passed.' 'io.github.powerbody777/modunado 0.5.2-beta' >> "$GITHUB_STEP_SUMMARY"
