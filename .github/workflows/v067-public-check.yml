@@ -1,4 +1,4 @@
-name: MODUNADO v0.6.7 public read verification
+name: MODUNADO public read verification (v0.6.8)
 on:
   push:
     branches: [main]
@@ -36,10 +36,10 @@ jobs:
           h = json.loads(read('health'))
           print('Live version:',h.get('version'),flush=True)
           print('Inbox enabled:',h.get('open_inbox_enabled'),flush=True)
-          assert h.get('version') == '0.6.7-beta'
+          assert h.get('version') == '0.6.8-beta'
           for k in ('db_ready','mcp_enabled','security_center_ready','open_inbox_ready'):
               assert h.get(k) is True,k
-          assert h.get('open_inbox_enabled') is False, 'Inbox pause not confirmed'
+          assert h.get('open_inbox_enabled') is True, 'Inbox reactivation not confirmed'
           assert h.get('passport_enabled') is False
           assert h.get('guardian_mode') == 'normal'
           assert h.get('trust_protection',{}).get('turnstile') == 'enabled'
@@ -61,12 +61,16 @@ jobs:
           print('Current public JSON/MCP record parity: PASS',flush=True)
           html=read('').decode()
           assert '분야별 관심' in html
+          assert 'id="local-finder"' in html and '/finder.js' in html
+          finder = read('finder.js')
+          assert hashlib.sha1(b'blob '+str(len(finder)).encode()+b'\x00'+finder).hexdigest() == '5ba7267da1da475567b9fe7969892f390ebfb2f7'
+          print('Live finder markup and deployed JS identity: PASS',flush=True)
           detail=read('wish/'+rows[0]['id']).decode()
           assert 'data-copy-field="textarea"' in detail
           print('Public homepage and sharing markup: PASS',flush=True)
           skill = read('SKILL.md')
           blob = b'blob ' + str(len(skill)).encode() + b'\x00' + skill
-          assert hashlib.sha1(blob).hexdigest() == '0863231a5433c3552f887cd87fada74c88ec9cbd', 'Published guide differs from public repository copy'
+          assert hashlib.sha1(blob).hexdigest() == 'ce3c475cf8b40cc9259fd8248c96ac45bfdc76e2', 'Published guide differs from public repository copy'
           manifest = json.loads(read('agent-manifest.json'))
           assert manifest.get('version') == h['version'] and manifest.get('read_only') is True
           assert manifest.get('catalog') == BASE+'api/wishes.json' and manifest.get('mcp') == BASE+'mcp' and manifest.get('skill') == BASE+'SKILL.md'
