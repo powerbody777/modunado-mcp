@@ -1,4 +1,4 @@
-name: MODUNADO public read verification (v0.6.9)
+name: MODUNADO public read verification (v0.7.0)
 on:
   push:
     branches: [main]
@@ -36,7 +36,7 @@ jobs:
           h = json.loads(read('health'))
           print('Live version:',h.get('version'),flush=True)
           print('Inbox enabled:',h.get('open_inbox_enabled'),flush=True)
-          assert h.get('version') == '0.6.9-beta'
+          assert h.get('version') == '0.7.0-beta'
           for k in ('db_ready','mcp_enabled','security_center_ready','open_inbox_ready'):
               assert h.get(k) is True,k
           assert h.get('open_inbox_enabled') is True, 'Inbox reactivation not confirmed'
@@ -62,7 +62,9 @@ jobs:
           html=read('').decode()
           assert '분야별 관심' in html
           assert 'class="linkbtn join join-primary"' in html and '당신의 바람이 시작이에요' in html and 'class="goal-next"' in html
-          print('HUMAN FIRST public markup: PASS',flush=True)
+          assert 'data-preview-join' in html and 'data-preview-count' in html and '사람 우선' in html and 'AI 에이전트 이용 안내' in html
+          assert '공동 요청서 초안' in html
+          print('DEMAND ACTION public markup: PASS',flush=True)
           assert 'id="local-finder"' in html and '/finder.js' in html
           finder = read('finder.js')
           assert hashlib.sha1(b'blob '+str(len(finder)).encode()+b'\x00'+finder).hexdigest() == '5ba7267da1da475567b9fe7969892f390ebfb2f7'
@@ -72,7 +74,7 @@ jobs:
           print('Public homepage and sharing markup: PASS',flush=True)
           skill = read('SKILL.md')
           blob = b'blob ' + str(len(skill)).encode() + b'\x00' + skill
-          assert hashlib.sha1(blob).hexdigest() == 'c739d56f5d5e44637828b7fd24d8d4487c2b38e5', 'Published guide differs from public repository copy'
+          assert hashlib.sha1(blob).hexdigest() == '41fec0fc70e86a0046cb872a4a0eb75864959f86', 'Published guide differs from public repository copy'
           manifest = json.loads(read('agent-manifest.json'))
           assert manifest.get('version') == h['version'] and manifest.get('read_only') is True
           assert manifest.get('catalog') == BASE+'api/wishes.json' and manifest.get('mcp') == BASE+'mcp' and manifest.get('skill') == BASE+'SKILL.md'
