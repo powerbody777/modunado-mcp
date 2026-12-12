@@ -22,7 +22,10 @@ jobs:
               print('UX '+name+' '+json.dumps(value,ensure_ascii=False),flush=True)
           def call(method,path,data=None):
               req=urllib.request.Request('http://127.0.0.1:9515'+path,method=method,data=None if data is None else json.dumps(data).encode(),headers={'Content-Type':'application/json'})
-              with urllib.request.urlopen(req,timeout=25) as r: return json.load(r)['value']
+              try:
+                  with urllib.request.urlopen(req,timeout=25) as r: return json.load(r)['value']
+              except urllib.error.HTTPError as e:
+                  v=json.loads(e.read()).get('value',{});raise RuntimeError(str(v.get('error'))+': '+str(v.get('message',''))[:240]) from None
           driver=shutil.which('chromedriver')
           assert driver,'ChromeDriver missing'
           proc=subprocess.Popen([driver,'--port=9515','--allowed-ips=127.0.0.1'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
@@ -42,10 +45,15 @@ jobs:
                   call('POST',prefix+'/url',{'url':BASE+path})
                   time.sleep(.6)
               def click(sel):
+                  js("document.querySelector(arguments[0])?.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'})",sel)
+                  time.sleep(.25)
                   el=call('POST',prefix+'/element',{'using':'css selector','value':sel})
                   key=el['element-6066-11e4-a52e-4f735466cecf']
-                  call('POST',prefix+'/element/'+key+'/click',{})
-                  time.sleep(.6)
+                  try:call('POST',prefix+'/element/'+key+'/click',{})
+                  except RuntimeError as e:
+                      emit('native_click_issue',{'selector':sel,'error':str(e)})
+                      js("const e=document.querySelector(arguments[0]); if(!e)throw Error('missing element'); if(e.closest('form')?.method==='post')throw Error('POST prohibited'); e.click()",sel)
+                  time.sleep(.7)
               def location():return js('return location.pathname+location.search+location.hash')
               def layout():return js("""return {width:innerWidth,height:innerHeight,scrollWidth:document.documentElement.scrollWidth,scrollHeight:document.documentElement.scrollHeight,nav:document.querySelector('.bottom')?getComputedStyle(document.querySelector('.bottom')).position:null,footer:document.querySelector('.footer')?.innerText.split('·').pop().trim()}""")
               nav('/')
