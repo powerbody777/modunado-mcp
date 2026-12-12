@@ -1,0 +1,29 @@
+name: OPEN INBOX v0.6.2 pre-install verification (read only)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: modunado-open-inbox-verification
+  cancel-in-progress: false
+jobs:
+  sdk:
+    if: github.repository == 'powerbody777/modunado-mcp' && github.ref == 'refs/heads/main' && github.actor == 'powerbody777'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify official SDK wheel and install in isolated environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/mcp-sdk"
+          py="$RUNNER_TEMP/mcp-sdk/bin/python"
+          "$py" -m pip --isolated --disable-pip-version-check --no-cache-dir download --index-url https://pypi.org/simple --only-binary=:all: --no-deps --retries 0 --timeout 20 --dest "$RUNNER_TEMP" 'mcp==2.3.0'
+          echo "dd0c44c089d16453e8ae31a3877a0054d7a2314caaa81f5e0541b9b1734b2377  $RUNNER_TEMP/mcp-2.3.0-py3-none-any.whl" | sha256sum -c -
+          "$py" -m pip --isolated --disable-pip-version-check --no-cache-dir install --index-url https://pypi.org/simple --only-binary=:all: --retries 0 --timeout 20 "$RUNNER_TEMP/mcp-2.3.0-py3-none-any.whl"
+          "$py" -m pip check
+      - name: Verify OPEN INBOX disabled and both SDK revisions
+        run: '"$RUNNER_TEMP/mcp-sdk/bin/python" open_inbox_smoke_test.py'
