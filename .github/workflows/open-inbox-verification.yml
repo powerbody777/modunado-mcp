@@ -1,4 +1,4 @@
-name: OPEN INBOX v0.6.2 post-install verification (read only)
+name: OPEN INBOX v0.6.2 activation verification (read only)
 on:
   workflow_dispatch:
 permissions:
@@ -25,5 +25,5 @@ jobs:
           echo "dd0c44c089d16453e8ae31a3877a0054d7a2314caaa81f5e0541b9b1734b2377  $RUNNER_TEMP/mcp-2.3.0-py3-none-any.whl" | sha256sum -c -
           "$py" -m pip --isolated --disable-pip-version-check --no-cache-dir install --index-url https://pypi.org/simple --only-binary=:all: --retries 0 --timeout 20 "$RUNNER_TEMP/mcp-2.3.0-py3-none-any.whl"
           "$py" -m pip check
-      - name: Verify OPEN INBOX installed but disabled and both SDK revisions
+      - name: Verify OPEN INBOX enabled and both SDK revisions
         run: '"$RUNNER_TEMP/mcp-sdk/bin/python" open_inbox_smoke_test.py'
