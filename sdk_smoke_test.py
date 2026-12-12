@@ -2,6 +2,8 @@
 import asyncio
 from importlib.metadata import version
 import uuid
+import json
+import urllib.request
 import httpx2
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
@@ -20,6 +22,19 @@ async def checked(client, name, args):
 async def main():
     assert version("mcp") == "2.3.0"
     print("Official SDK version: 2.3.0", flush=True)
+    req = urllib.request.Request("https://modunado.pages.dev/health", headers={
+        "User-Agent":"MODUNADO-SDK-Check/0.5 (https://github.com/powerbody777/modunado-mcp)"
+    })
+    with urllib.request.urlopen(req, timeout=12) as response:
+        health = json.loads(response.read(8192))
+    assert health.get("version") == "0.5.1-beta", "Deploy the verified protection candidate before this check"
+    assert health.get("db_ready") is True and health.get("mcp_enabled") is True
+    guard = health.get("mcp_protection", {})
+    assert guard.get("mode") == "isolate_and_d1_budget"
+    assert guard.get("db_tool_calls_per_utc_day") == 3000
+    assert guard.get("per_ip_per_isolate_minute") == 60
+    assert guard.get("per_isolate_minute") == 300
+    print("Production protection configuration reported: PASS (no load test)", flush=True)
     for mode, expected in [("legacy", "2025-11-25"), ("auto", "2026-07-28")]:
         async with httpx2.AsyncClient(
             headers={"User-Agent":"MODUNADO-SDK-Check/0.5 (https://github.com/powerbody777/modunado-mcp)"},
@@ -33,6 +48,7 @@ async def main():
                 assert all(t.annotations is not None and t.annotations.read_only_hint is True for t in listing.tools)
                 rules = await checked(client, "modunado_get_rules", {})
                 assert rules.get("submission_policy") == "html_form_with_human_consent_only"
+                assert rules.get("mcp_protection") == guard, "MCP protection policy mismatch"
                 feed = await checked(client, "modunado_list_wishes", {})
                 wishes = feed.get("wishes")
                 assert isinstance(wishes, list) and wishes, "No public fixture available"
