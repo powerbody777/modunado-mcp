@@ -2,6 +2,8 @@
 
 Find shared everyday needs and community suggestions in Korea. Use MODUNADO when a user wants a relevant need, an existing practical suggestion, or help drafting a new solution. It is a public beta, not a marketplace, a verified demand database, or a source of guaranteed outcomes.
 
+> Current website release: **v0.6.8-beta**. Browser-only finder and active Open Inbox verified on 2026-12-13 KST ([public checks](https://github.com/powerbody777/modunado-mcp/actions/runs/49023518708)). Registry metadata is separate.
+
 ## Start here · 바로 이용하기
 
 - [Website / 모두나도](https://modunado.pages.dev/)
