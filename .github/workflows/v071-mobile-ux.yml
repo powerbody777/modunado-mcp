@@ -1,0 +1,96 @@
+name: MODUNADO public mobile browser UX check
+on:
+  push:
+    branches: [verify/v071-mobile-ux]
+    paths: ['.github/workflows/v071-mobile-ux.yml']
+permissions: {}
+concurrency:
+  group: modunado-public-mobile-ux-once
+  cancel-in-progress: false
+jobs:
+  browser:
+    if: github.repository == 'powerbody777/modunado-mcp' && github.event.repository.private == false && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Real Chrome mobile read-only interactions
+        shell: python
+        run: |
+          import json, urllib.request, urllib.parse, subprocess, time, shutil
+          BASE='https://modunado.pages.dev'
+          def emit(name,value):
+              print('UX '+name+' '+json.dumps(value,ensure_ascii=False),flush=True)
+          def call(method,path,data=None):
+              req=urllib.request.Request('http://127.0.0.1:9515'+path,method=method,data=None if data is None else json.dumps(data).encode(),headers={'Content-Type':'application/json'})
+              with urllib.request.urlopen(req,timeout=25) as r: return json.load(r)['value']
+          driver=shutil.which('chromedriver')
+          assert driver,'ChromeDriver missing'
+          proc=subprocess.Popen([driver,'--port=9515','--allowed-ips=127.0.0.1'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+          sid=None
+          try:
+              for _ in range(30):
+                  try:
+                      call('GET','/status');break
+                  except Exception:time.sleep(.2)
+              caps={'browserName':'chrome','pageLoadStrategy':'eager','goog:chromeOptions':{'args':['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--no-first-run'],'mobileEmulation':{'deviceMetrics':{'width':390,'height':844,'pixelRatio':2,'mobile':True,'touch':True},'userAgent':'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'}}}
+              sid=call('POST','/session',{'capabilities':{'alwaysMatch':caps}})['sessionId']
+              prefix='/session/'+sid
+              call('POST',prefix+'/timeouts',{'pageLoad':18000,'script':12000,'implicit':0})
+              def js(script,*args):return call('POST',prefix+'/execute/sync',{'script':script,'args':list(args)})
+              def nav(path):
+                  assert path.startswith('/') and not path.startswith('//')
+                  call('POST',prefix+'/url',{'url':BASE+path})
+                  time.sleep(.6)
+              def click(sel):
+                  el=call('POST',prefix+'/element',{'using':'css selector','value':sel})
+                  key=el['element-6066-11e4-a52e-4f735466cecf']
+                  call('POST',prefix+'/element/'+key+'/click',{})
+                  time.sleep(.6)
+              def location():return js('return location.pathname+location.search+location.hash')
+              def layout():return js("""return {width:innerWidth,height:innerHeight,scrollWidth:document.documentElement.scrollWidth,scrollHeight:document.documentElement.scrollHeight,nav:document.querySelector('.bottom')?getComputedStyle(document.querySelector('.bottom')).position:null,footer:document.querySelector('.footer')?.innerText.split('·').pop().trim()}""")
+              nav('/')
+              emit('home_layout',layout())
+              home=js("""let c=document.querySelector('.feedcard'),f=document.querySelector('#feed');return {cards:document.querySelectorAll('.feedcard').length,feedTop:Math.round(f?.getBoundingClientRect().top+scrollY),firstCardTop:Math.round(c?.getBoundingClientRect().top+scrollY),firstJoinTop:Math.round(c?.querySelector('.join-primary')?.getBoundingClientRect().top+scrollY),firstTitle:c?.querySelector('h3')?.innerText,titleCSS:c?{wrap:getComputedStyle(c.querySelector('h3')).whiteSpace,overflow:getComputedStyle(c.querySelector('h3')).overflow}:null,navText:document.querySelector('.bottom')?.innerText,stats:document.querySelector('.stats')?.innerText,sortOptions:[...document.querySelectorAll('.searchbar select option')].map(x=>x.innerText),finderVisible:!document.querySelector('#local-finder')?.hidden}""")
+              emit('home',home)
+              assert home['cards']>0 and home['finderVisible']
+              detail=js("return document.querySelector('.feedcard h3 a').getAttribute('href')")
+              first=js("return document.querySelector('.feedcard [data-confirmed]').dataset.confirmed")
+              click('.feedcard a.join-primary')
+              emit('join_screen',{'url':location(),'layout':layout(),'text':js("return document.querySelector('main').innerText.slice(0,600)"),'button':js("return document.querySelector('form[action=\"/verify\"] button')?.innerText"),'hasChallenge':js("return !!document.querySelector('.cf-turnstile')")})
+              assert location().startswith('/verify?')
+              click('main a[href="'+detail+'"]')
+              emit('cancel_detail',{'url':location(),'layout':layout(),'count':js("return document.querySelector('[data-confirmed]')?.dataset.confirmed"),'expected':first,'goal':js("return document.querySelector('.goalbox')?.innerText"),'brief':js("return document.querySelector('.demand-brief')?.innerText"),'join':js("return document.querySelector('.join-primary')?.innerText")})
+              click('.report summary')
+              emit('report',js("return [...document.querySelectorAll('.report[open] select option')].map(x=>x.innerText)"))
+              click('.invite summary')
+              emit('share',js("return {link:document.querySelector('.invite input')?.value,questionHasLink:document.querySelector('.invite textarea')?.value.includes(location.origin+location.pathname),buttons:[...document.querySelectorAll('.invite button')].map(x=>x.innerText)}"))
+              nav('/')
+              click('.bottom a[href="/new"]')
+              emit('new_entry',{'url':location(),'layout':layout(),'formVisible':js("return !!document.querySelector('input[name=title]')"),'text':js("return document.querySelector('main').innerText.slice(0,500)"),'verifyLink':js("return document.querySelector('main a[href^=\"/verify\"]')?.getAttribute('href')")})
+              nav('/')
+              js("let i=document.querySelector('#local-finder input');i.value='난방';i.dispatchEvent(new Event('input',{bubbles:true}));")
+              click('#local-finder button')
+              emit('local_search',js("return {status:document.querySelector('#local-finder [role=status]')?.innerText,results:[...document.querySelectorAll('#local-finder ol li')].map(x=>x.innerText)}"))
+              js("let i=document.querySelector('.searchbar input[name=q]');i.value='난방';")
+              click('.searchbar button')
+              emit('server_search',{'url':location(),'titles':js("return [...document.querySelectorAll('.feedcard h3')].map(x=>x.innerText)")})
+              nav('/')
+              click('.topics a[href*="cat=ai"]')
+              emit('category',{'url':location(),'categories':js("return [...document.querySelectorAll('.feedcard')].map(x=>x.dataset.finderCat)")})
+              nav('/')
+              click('.feedtabs a[href*="human=1"]')
+              emit('human_filter',{'url':location(),'titles':js("return [...document.querySelectorAll('.feedcard h3')].map(x=>x.innerText)")})
+              nav('/')
+              click('.feedcard [data-toggle-save]')
+              emit('save',js("return {label:document.querySelector('.feedcard [data-toggle-save]')?.innerText,count:document.querySelector('[data-saved-count]')?.innerText}"))
+              nav('/')
+              emit('save_reload',js("return {label:document.querySelector('.feedcard [data-toggle-save]')?.innerText,count:document.querySelector('[data-saved-count]')?.innerText}"))
+              click('.feedcard [data-toggle-save]')
+              nav('/agents')
+              emit('agent_page',{'layout':layout(),'heading':js("return document.querySelector('main h1')?.innerText")})
+              emit('complete','No production form POST, no verification submission, no public or private contribution.')
+          finally:
+              if sid:
+                  try:call('DELETE','/session/'+sid)
+                  except Exception:pass
+              proc.terminate()
