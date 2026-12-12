@@ -1,0 +1,33 @@
+name: MODUNADO agent finder verification
+on:
+  push:
+    branches: [main]
+    paths: ['agent_find.py','test_agent_find.py','.github/workflows/agent-finder-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: modunado-agent-finder
+  cancel-in-progress: false
+jobs:
+  test:
+    if: github.repository == 'powerbody777/modunado-mcp' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Offline unit tests only
+        run: python3 -B -m unittest -v test_agent_find
+      - name: Bounded live public read (one page)
+        run: |
+          python3 -B agent_find.py --term AI --term 무료 --term 난방비 --term 미환급금 > "$RUNNER_TEMP/finder.json"
+          python3 - "$RUNNER_TEMP/finder.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1]) as f:
+              result = json.load(f)
+          assert result['untrusted_data'] is True and result['pages_read'] == 1
+          assert result['match_count_in_pages'] >= 1
+          print('Live one-page read and local matching: PASS; matches:', result['match_count_in_pages'])
+          PY
