@@ -6,7 +6,8 @@ LEGACY = "2025-11-25"
 KEY = "io.modelcontextprotocol/protocolVersion"
 
 def call(method, params, version, ident, modern=False):
-    headers = {"Content-Type":"application/json", "Accept":"application/json, text/event-stream"}
+    headers = {"Content-Type":"application/json", "Accept":"application/json, text/event-stream",
+               "User-Agent":"MODUNADO-MCP-Smoke/0.5.0 (https://github.com/powerbody777/modunado-mcp)"}
     if method != "initialize": headers["MCP-Protocol-Version"] = version
     params = dict(params)
     if modern:
@@ -43,6 +44,7 @@ def call(method, params, version, ident, modern=False):
                 "content_type":exc.headers.get("Content-Type"),
                 "cf_ray":exc.headers.get("CF-Ray"),
                 "cf_mitigated":exc.headers.get("cf-mitigated"),
+                "cf_error_type":exc.headers.get("cf-error-type"),
                 "classification":kind
             }), flush=True)
         raise SystemExit(1) from None
