@@ -28,7 +28,7 @@ async def main():
     })
     with urllib.request.urlopen(req, timeout=12) as response:
         health = json.loads(response.read(8192))
-    assert health.get("version") == "0.6.1-beta", "Unexpected production version"
+    assert health.get("version") == "0.6.1-beta.1", "Unexpected production version"
     assert health.get("db_ready") is True and health.get("mcp_enabled") is True
     guard = health.get("mcp_protection", {})
     assert guard.get("mode") == "isolate_and_d1_budget"
@@ -42,7 +42,7 @@ async def main():
     trust = health.get("trust_protection", {})
     expected = {"fingerprint_per_utc_day":1, "challenge_session_seconds":1800, "verify_per_network_day":20, "verify_global_day":1000, "moderation":"manual_with_risk_review", "identity":"self_declared_not_unique_person", "session_daily_limits":True}
     assert all(trust.get(k) == v for k,v in expected.items()), "Unexpected TRUST SHIELD policy"
-    assert trust.get("turnstile") in ("off","enabled"), "Turnstile misconfigured"
+    assert trust.get("turnstile") == "enabled", "Turnstile must be enabled for post-activation verification"
     print("v0.6.1 TRUST SHIELD configuration: PASS (no write or load test)", flush=True)
     print("Turnstile configuration:", trust["turnstile"], "(not live challenge verification)", flush=True)
     print("Search indexing:", health.get("search_indexing"), "Participation open:", health.get("participation_open"), flush=True)
