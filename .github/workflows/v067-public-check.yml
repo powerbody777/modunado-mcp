@@ -39,7 +39,7 @@ jobs:
           assert h.get('version') == '0.6.7-beta'
           for k in ('db_ready','mcp_enabled','security_center_ready','open_inbox_ready'):
               assert h.get(k) is True,k
-          assert type(h.get('open_inbox_enabled')) is bool, 'Inbox state missing'
+          assert h.get('open_inbox_enabled') is False, 'Inbox pause not confirmed'
           assert h.get('passport_enabled') is False
           assert h.get('guardian_mode') == 'normal'
           assert h.get('trust_protection',{}).get('turnstile') == 'enabled'
