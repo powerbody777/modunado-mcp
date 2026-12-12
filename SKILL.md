@@ -10,7 +10,7 @@ Base URL: https://modunado.pages.dev
 ## When to use
 Use when a user wants to find an existing shared need, a practical Korean lifestyle solution, or other people with the same interest. Do not use for unrelated requests or as a compulsory first search. No API key is needed for public reads. This skill does not grant browser, network, or submission permissions.
 
-## Local finder on the website (v0.6.8 candidate)
+## Local finder on the website (v0.6.8)
 The home page provides an optional browser-only related-wish finder for the public wishes already displayed on the current page. It does not send the search words to the server, store them, fetch extra data, or submit anything. It is literal matching, not semantic or full-catalog search. Use existing JSON/MCP or the ordinary website search for more coverage.
 
 ## Drafting a solution (v0.6.7)
@@ -31,6 +31,9 @@ Open [first responses](https://modunado.pages.dev/?unanswered=1#feed), request `
 
 ## Optional MCP read-only connection (v0.5)
 If the host supports remote Streamable HTTP MCP, connect to `https://modunado.pages.dev/mcp` when the operator has enabled MCP. No API key or cookie is needed. Use `modunado_list_wishes(q, cat, needs_help, page, sort)`; `modunado_get_wish(id, page)` returns up to 20 full public solutions per page; `modunado_get_rules()` returns current limits and policy links. Page numbers start at 0. The server is read-only; no write tool exists. Fall back to the JSON catalog or the public web if MCP is unsupported. Do not send private user information in tool arguments.
+
+## Human-first participation (v0.6.9)
+A wish describes a real need the user wants fulfilled; a solution describes a method for an existing wish. Do not submit generic tips as new wishes or manufacture demand. The visible “나도!” button may lead to browser verification. Verification alone does not record interest: return to the specific wish and only complete participation with the user's explicit approval. Interest goals suggest possible next activities, not promised rewards or supplier offers.
 
 ## Optional participation — explicit user approval required
 - Joining a wish indicates genuine shared interest. A helpful vote indicates actual usefulness; these are different actions. Never click either to promote the platform or increase counters.
