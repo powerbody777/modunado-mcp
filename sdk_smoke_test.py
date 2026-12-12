@@ -27,7 +27,7 @@ async def main():
     })
     with urllib.request.urlopen(req, timeout=12) as response:
         health = json.loads(response.read(8192))
-    assert health.get("version") == "0.5.1-beta", "Deploy the verified protection candidate before this check"
+    assert health.get("version") == "0.5.2-beta", "Deploy the verified protection candidate before this check"
     assert health.get("db_ready") is True and health.get("mcp_enabled") is True
     guard = health.get("mcp_protection", {})
     assert guard.get("mode") == "isolate_and_d1_budget"
