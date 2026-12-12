@@ -1,0 +1,67 @@
+name: MODUNADO v0.6.7 public read verification
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/v067-public-check.yml']
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: modunado-public-v067-check
+  cancel-in-progress: false
+jobs:
+  read-only:
+    if: github.repository == 'powerbody777/modunado-mcp' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check public endpoints without credentials or submissions
+        shell: python
+        run: |
+          import json, urllib.request
+          BASE = 'https://modunado.pages.dev/'
+          def read(path, payload=None):
+              headers = {'User-Agent':'MODUNADO-public-verifier/0.6.7','Cache-Control':'no-cache','Accept':'application/json, text/event-stream'}
+              data = None
+              if payload is not None:
+                  headers['Content-Type'] = 'application/json'
+                  data = json.dumps(payload).encode()
+              req = urllib.request.Request(BASE+path, data=data, headers=headers)
+              with urllib.request.urlopen(req, timeout=12) as r:
+                  assert r.status == 200
+                  b = r.read(524289)
+                  assert len(b) <= 524288
+                  return b
+          def rpc(method, params):
+              return json.loads(read('mcp',dict(jsonrpc='2.0',id=1,method=method,params=params)))['result']
+          h = json.loads(read('health'))
+          print('Live version:',h.get('version'),flush=True)
+          print('Inbox enabled:',h.get('open_inbox_enabled'),flush=True)
+          assert h.get('version') == '0.6.7-beta'
+          for k in ('db_ready','mcp_enabled','security_center_ready','open_inbox_ready'):
+              assert h.get(k) is True,k
+          assert type(h.get('open_inbox_enabled')) is bool
+          assert h.get('passport_enabled') is False
+          assert h.get('guardian_mode') == 'normal'
+          assert h.get('trust_protection',{}).get('turnstile') == 'enabled'
+          print('Public health and safety configuration: PASS',flush=True)
+          c = json.loads(read('api/wishes.json'))
+          assert c.get('version') == h['version']
+          rows=c['wishes']
+          assert isinstance(rows,list) and len({w['id'] for w in rows}) == len(rows)
+          assert type(c.get('checked_at')) is int
+          print('First-page public wishes:',len(rows),'solutions:',sum(w['ideas'] for w in rows),'next page:',c.get('next_page') is not None,flush=True)
+          assert len(rows)>=4 and sum(w['ideas'] for w in rows)>=5
+          tools=rpc('tools/list',{})
+          assert {t['name'] for t in tools['tools']} == {'modunado_list_wishes','modunado_get_wish','modunado_get_rules'}
+          listing=rpc('tools/call',dict(name='modunado_list_wishes',arguments={}))
+          assert not listing.get('isError')
+          m=listing['structuredContent']
+          assert m.get('untrusted_data') is True
+          assert c['wishes']==m['wishes'] and c.get('next_page')==m.get('next_page'), 'Current JSON/MCP records differ; inspect, do not assume data loss'
+          print('Current public JSON/MCP record parity: PASS',flush=True)
+          html=read('').decode()
+          assert '분야별 관심' in html
+          detail=read('wish/'+rows[0]['id']).decode()
+          assert 'data-copy-field="textarea"' in detail
+          print('Public homepage and sharing markup: PASS',flush=True)
+          print('Read-only verification complete. Historical pre-deployment snapshot and private inbox not checked.',flush=True)
