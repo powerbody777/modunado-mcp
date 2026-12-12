@@ -17,7 +17,7 @@ jobs:
       - name: Check public endpoints without credentials or submissions
         shell: python
         run: |
-          import json, urllib.request
+          import hashlib, json, urllib.request
           BASE = 'https://modunado.pages.dev/'
           def read(path, payload=None):
               headers = {'User-Agent':'MODUNADO-public-verifier/0.6.7','Cache-Control':'no-cache','Accept':'application/json, text/event-stream'}
@@ -64,4 +64,14 @@ jobs:
           detail=read('wish/'+rows[0]['id']).decode()
           assert 'data-copy-field="textarea"' in detail
           print('Public homepage and sharing markup: PASS',flush=True)
+          skill = read('SKILL.md')
+          blob = b'blob ' + str(len(skill)).encode() + b'\x00' + skill
+          assert hashlib.sha1(blob).hexdigest() == '0863231a5433c3552f887cd87fada74c88ec9cbd', 'Published guide differs from public repository copy'
+          manifest = json.loads(read('agent-manifest.json'))
+          assert manifest.get('version') == h['version'] and manifest.get('read_only') is True
+          assert manifest.get('catalog') == BASE+'api/wishes.json' and manifest.get('mcp') == BASE+'mcp' and manifest.get('skill') == BASE+'SKILL.md'
+          assert manifest.get('a2a_supported') is False
+          filtered = json.loads(read('api/wishes.json?cat=ai'))
+          assert filtered.get('version') == h['version'] and all(w.get('cat') == 'ai' for w in filtered['wishes'])
+          print('Published guide matches public repository; discovery manifest and category filter: PASS',flush=True)
           print('Read-only verification complete. Historical pre-deployment snapshot and private inbox not checked.',flush=True)
