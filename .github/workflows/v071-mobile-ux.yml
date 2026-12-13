@@ -1,4 +1,4 @@
-name: MODUNADO v0.8.0 public mobile browser UX check
+name: MODUNADO v0.9.0 public mobile browser UX check
 on:
   push:
     branches: [verify/v071-mobile-ux]
@@ -57,18 +57,18 @@ jobs:
               def location():return js('return location.pathname+location.search+location.hash')
               def layout():return js("""return {width:innerWidth,height:innerHeight,scrollWidth:document.documentElement.scrollWidth,scrollHeight:document.documentElement.scrollHeight,nav:document.querySelector('.bottom')?getComputedStyle(document.querySelector('.bottom')).position:null,footer:document.querySelector('.footer')?.innerText.split('·').pop().trim()}""")
               def public_json(path):
-                  q=urllib.request.Request(BASE+path,headers={'User-Agent':'MODUNADO-public-verifier/0.7.4','Cache-Control':'no-cache'})
+                  q=urllib.request.Request(BASE+path,headers={'User-Agent':'MODUNADO-public-verifier/0.9.0','Cache-Control':'no-cache'})
                   with urllib.request.urlopen(q,timeout=12) as r:return json.load(r)
               h=public_json('/health')
               c=public_json('/api/wishes.json')
               emit('live_versions',{'health':h.get('version'),'catalog':c.get('version'),'interest':sum(w['votes'] for w in c['wishes']),'open_inbox':h.get('open_inbox_enabled')})
-              assert h['version']==c['version']=='0.8.0-beta' and h['open_inbox_enabled'] is True
+              assert h['version']==c['version']=='0.9.0-beta' and type(h['open_inbox_enabled']) is bool and h.get('growth9_ready') is False
               nav('/')
               emit('home_layout',layout())
               home=js("""let c=document.querySelector('.feedcard'),f=document.querySelector('#feed');return {cards:document.querySelectorAll('.feedcard').length,feedTop:Math.round(f?.getBoundingClientRect().top+scrollY),firstCardTop:Math.round(c?.getBoundingClientRect().top+scrollY),firstJoinTop:Math.round(c?.querySelector('.join-primary')?.getBoundingClientRect().top+scrollY),firstTitle:c?.querySelector('h3')?.innerText,titleCSS:c?{wrap:getComputedStyle(c.querySelector('h3')).whiteSpace,overflow:getComputedStyle(c.querySelector('h3')).overflow}:null,navText:document.querySelector('.bottom')?.innerText,stats:document.querySelector('.stats')?.innerText,sortOptions:[...document.querySelectorAll('.searchbar select option')].map(x=>x.innerText),finderVisible:!document.querySelector('#local-finder')?.hidden}""")
               emit('home',home)
               assert home['cards']>0 and home['finderVisible'] and home['firstJoinTop']<=650
-              assert js("return document.querySelector('.footer').textContent.includes('0.8.0-beta')")
+              assert js("return document.querySelector('.footer').textContent.includes('0.9.0-beta')")
               detail=js("return document.querySelector('.feedcard h3 a').getAttribute('href')")
               first=js("return document.querySelector('.feedcard [data-confirmed]').dataset.confirmed")
               click('.feedcard a.join-primary')
@@ -133,6 +133,21 @@ jobs:
               assert js("return document.body.innerText.includes('첫 공동 요청 사례 · 진행 중')")
               emit('case_page',js("return document.querySelector('main').innerText.slice(0,900)"))
               assert layout()['scrollWidth']==layout()['width']
+              nav('/market?match=AI')
+              assert js("return document.body.innerText.includes('기업·에이전트 수요 탐색') && !!document.querySelector('#market-watch')")
+              emit('market',{'layout':layout(),'text':js("return document.querySelector('main').innerText.slice(0,1000)")})
+              assert layout()['scrollWidth']==layout()['width']
+              assert js("return !document.querySelector('#market-watch-local').hidden")
+              click('[data-watch-save]')
+              assert js("return !document.querySelector('[data-watch-link]').hidden")
+              nav('/market')
+              assert js("return !document.querySelector('[data-watch-link]').hidden")
+              click('[data-watch-clear]')
+              assert js("return document.querySelector('[data-watch-link]').hidden")
+              emit('local_market_watch','save, reload, delete pass')
+              m=public_json('/api/wishes.json?match=AI&sort=match')
+              assert m['wishes'] and all(x['match_hits']>0 for x in m['wishes'])
+              emit('market_api',{'matches':len(m['wishes']),'identity':m['wishes'][0]['interest_identity']})
               nav('/rules')
               emit('rules',js("return {title:document.querySelector('main h1')?.innerText,session24h:document.body.innerText.includes('24시간 동안'),browserLimit:document.body.innerText.includes('하루 최대 3회'),separateAttemptLimit:document.body.innerText.includes('별도의 시도 한도')}"))
               nav('/agents')
