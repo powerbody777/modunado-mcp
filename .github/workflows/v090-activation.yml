@@ -1,0 +1,56 @@
+name: MODUNADO v0.9.0 activation public verification
+on:
+  push:
+    branches: [verify/v071-mobile-ux]
+    paths: ['.github/workflows/v090-activation.yml']
+permissions: {}
+jobs:
+  verify:
+    if: github.repository == 'powerbody777/modunado-mcp' && github.event.repository.private == false && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Verify actual public activation and identity consistency
+        shell: python
+        run: |
+          import json, urllib.request, urllib.parse
+          BASE='https://modunado.pages.dev'
+          def read(path,body=None):
+              h={'User-Agent':'MODUNADO-public-verifier/0.9.0','Cache-Control':'no-cache','Accept':'application/json, text/event-stream' if body else 'application/json'}
+              if body:h['Content-Type']='application/json'
+              q=urllib.request.Request(BASE+path,headers=h,data=json.dumps(body).encode() if body else None)
+              with urllib.request.urlopen(q,timeout=15) as r:return r.read()
+          def data(p):return json.loads(read(p))
+          def rpc(name,args):
+              j=json.loads(read('/mcp',{'jsonrpc':'2.0','id':1,'method':'tools/call','params':{'name':name,'arguments':args}}))['result']
+              assert not j.get('isError')
+              return j['structuredContent']
+          h=data('/health')
+          checks={}
+          for k,v in {'version':'0.9.0-beta','growth9_ready':True,'growth_ready':True,'db_ready':True,'open_inbox_enabled':True,'open_inbox_ready':True,'security_center_ready':True,'passport_enabled':False,'mcp_enabled':True,'participation_open':True,'guardian_mode':'normal'}.items():
+              checks[k]=h.get(k)==v
+          checks['turnstile']=h.get('trust_protection',{}).get('turnstile')=='enabled'
+          c=data('/api/wishes.json')
+          w=c['wishes']
+          checks['catalog_version']=c['version']=='0.9.0-beta'
+          checks['catalog_baseline']=len(w)>=4 and sum(x['ideas'] for x in w)>=5 and sum(x['votes'] for x in w)>=3
+          def valid(x):
+              b=x.get('interest_breakdown')
+              return isinstance(b,dict) and set(b)=={'human_self_declared','agent_self_declared','unknown'} and all(type(n) is int and n>=0 for n in b.values()) and sum(b.values())==x['votes'] and x.get('interest_identity')=='self_declared_browser_records' and 'verified_buyers' in x and x['verified_buyers'] is None and type(x.get('participation_closed')) is bool and 'participation_ends_at' in x
+          checks['identity_breakdown']=bool(w) and all(valid(x) for x in w)
+          a=rpc('modunado_list_wishes',{})['wishes']
+          checks['mcp_catalog_consistency']=a==w
+          first=w[0]['id']
+          d=rpc('modunado_get_wish',{'id':first})
+          checks['mcp_detail_breakdown']=valid(d['wish']) and d['wish']['interest_breakdown']==w[0]['interest_breakdown']
+          detail=read('/wish/'+first).decode()
+          checks['detail_lifecycle']='관심 접수 기간' in detail and '사람 자체 표시' in detail and 'AI 자체 표시' in detail
+          checks['anonymous_no_mutation_controls']=('/wish/'+first+'/actor') not in detail and ('/wish/'+first+'/window') not in detail
+          market=read('/market').decode()
+          checks['market_breakdown']='기업·에이전트 수요 탐색' in market and '사람 자체 표시' in market and '미분류' in market
+          matches=data('/api/wishes.json?match=AI&sort=match')['wishes']
+          checks['matching']=bool(matches) and all(x['match_hits']>0 for x in matches)
+          print('ACTIVATION_SUMMARY',json.dumps({'version':h.get('version'),'inbox':h.get('open_inbox_enabled'),'growth9':h.get('growth9_ready'),'wishes':len(w),'interest':sum(x['votes'] for x in w),'ideas':sum(x['ideas'] for x in w),'breakdown':{k:sum(x.get('interest_breakdown',{}).get(k,0) for x in w) for k in ('human_self_declared','agent_self_declared','unknown')},'match_count':len(matches)},ensure_ascii=False),flush=True)
+          for k,v in checks.items():print('PASS' if v else 'FAIL',k)
+          print('CHECK_TOTAL',sum(checks.values()),len(checks))
+          assert all(checks.values())
