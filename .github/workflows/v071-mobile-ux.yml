@@ -1,4 +1,4 @@
-name: MODUNADO v0.7.4 public mobile browser UX check
+name: MODUNADO v0.8.0 public mobile browser UX check
 on:
   push:
     branches: [verify/v071-mobile-ux]
@@ -62,13 +62,13 @@ jobs:
               h=public_json('/health')
               c=public_json('/api/wishes.json')
               emit('live_versions',{'health':h.get('version'),'catalog':c.get('version'),'interest':sum(w['votes'] for w in c['wishes']),'open_inbox':h.get('open_inbox_enabled')})
-              assert h['version']==c['version']=='0.7.4-beta' and h['open_inbox_enabled'] is True
+              assert h['version']==c['version']=='0.8.0-beta' and h['open_inbox_enabled'] is True
               nav('/')
               emit('home_layout',layout())
               home=js("""let c=document.querySelector('.feedcard'),f=document.querySelector('#feed');return {cards:document.querySelectorAll('.feedcard').length,feedTop:Math.round(f?.getBoundingClientRect().top+scrollY),firstCardTop:Math.round(c?.getBoundingClientRect().top+scrollY),firstJoinTop:Math.round(c?.querySelector('.join-primary')?.getBoundingClientRect().top+scrollY),firstTitle:c?.querySelector('h3')?.innerText,titleCSS:c?{wrap:getComputedStyle(c.querySelector('h3')).whiteSpace,overflow:getComputedStyle(c.querySelector('h3')).overflow}:null,navText:document.querySelector('.bottom')?.innerText,stats:document.querySelector('.stats')?.innerText,sortOptions:[...document.querySelectorAll('.searchbar select option')].map(x=>x.innerText),finderVisible:!document.querySelector('#local-finder')?.hidden}""")
               emit('home',home)
               assert home['cards']>0 and home['finderVisible'] and home['firstJoinTop']<=650
-              assert js("return document.querySelector('.footer').textContent.includes('0.7.4-beta')")
+              assert js("return document.querySelector('.footer').textContent.includes('0.8.0-beta')")
               detail=js("return document.querySelector('.feedcard h3 a').getAttribute('href')")
               first=js("return document.querySelector('.feedcard [data-confirmed]').dataset.confirmed")
               click('.feedcard a.join-primary')
@@ -83,6 +83,8 @@ jobs:
               emit('request_stages',stages)
               assert stages and '외부 문의 · 미확인' in stages and '공급자 답변 · 미확인' in stages
               assert js("return !document.querySelector('.join-success')")
+              emit('supplier_and_evidence',js("return {comparison:document.querySelector('.supplier-compare')?.innerText,evidence:document.querySelector('.demand-evidence')?.innerText}"))
+              assert js("return !!document.querySelector('.supplier-compare') && !!document.querySelector('.demand-evidence')")
               click('.report summary')
               emit('report',js("return [...document.querySelectorAll('.report[open] select option')].map(x=>x.innerText)"))
               click('.invite summary')
@@ -115,6 +117,22 @@ jobs:
               nav('/')
               emit('save_reload',js("return {label:document.querySelector('.feedcard [data-toggle-save]')?.innerText,count:document.querySelector('[data-saved-count]')?.innerText}"))
               click('.feedcard [data-toggle-save]')
+              nav('/?sort=near')
+              assert js("return document.querySelector('.searchbar select[name=sort]').value==='near'")
+              nav('/?human=1&unanswered=1&q=modunado-empty-check-75')
+              assert js("return document.body.innerText.includes('사람으로 표시된 바람 중 첫 답변을 기다리는 바람이 이 조건에 없어요.')")
+              nav('/')
+              js("let s=document.querySelector('.searchbar select[name=sort]');s.value='near';s.dispatchEvent(new Event('change',{bubbles:true}));")
+              time.sleep(1)
+              assert 'sort=near' in location()
+              emit('sort_auto_applied',location())
+              nav('/new?similar='+urllib.parse.quote('무료 AI'))
+              assert js("return document.body.innerText.includes('공개 제목과 상세 조건을 검색한 결과') && !!document.querySelector('form[method=get]')")
+              emit('similar_search',js("return document.querySelector('.review-status')?.innerText"))
+              nav('/case')
+              assert js("return document.body.innerText.includes('첫 공동 요청 사례 · 진행 중')")
+              emit('case_page',js("return document.querySelector('main').innerText.slice(0,900)"))
+              assert layout()['scrollWidth']==layout()['width']
               nav('/rules')
               emit('rules',js("return {title:document.querySelector('main h1')?.innerText,session24h:document.body.innerText.includes('24시간 동안'),browserLimit:document.body.innerText.includes('하루 최대 3회'),separateAttemptLimit:document.body.innerText.includes('별도의 시도 한도')}"))
               nav('/agents')
